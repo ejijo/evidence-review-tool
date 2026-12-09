@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>근거 검토 도구</title>
+<style>
+:root{--bg:#f5f5f2;--card:#fff;--ink:#1d1d1b;--mut:#6c6c66;--line:#dcdcd5;--acc:#1f5eff;--accbg:#e8efff;--ok:#16794a;--ng:#c0392b;--hold:#a06a00;--hl:#ffe14d;--cur:#ff9a3c;--tr:#f0f6ff}
+@media(prefers-color-scheme:dark){:root{--bg:#151513;--card:#222220;--ink:#eeeeea;--mut:#9b9b93;--line:#3a3a36;--acc:#7aa0ff;--accbg:#27324f;--ok:#4cc38a;--ng:#ff7a6b;--hold:#e0a93b;--hl:#8a7a10;--cur:#c8620c;--tr:#1c2535}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Malgun Gothic",system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+input[type=text],select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+header{height:48px;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--card)}
+header h1{font-size:15px;margin:0}
+header .sp{flex:1}
+.muted{color:var(--mut)}
+.small{font-size:12px}
+#setup{max-width:980px;margin:24px auto;padding:0 16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:14px;margin:0 0 8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+table.map{border-collapse:collapse;width:100%}
+table.map td,table.map th{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left}
+#app{display:none;grid-template-columns:400px 1fr;height:calc(100vh - 48px)}
+#side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--card)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;padding:9px}
+.tabs button.on{border-bottom:2px solid var(--acc);color:var(--acc);font-weight:600}
+#sbody{overflow:auto;flex:1;padding:12px}
+.item .val{font-size:22px;font-weight:700;word-break:break-all;margin:4px 0;background:var(--accbg);padding:6px 10px;border-radius:8px}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
+.badge.ok{color:var(--ok);border-color:var(--ok)}.badge.ng{color:var(--ng);border-color:var(--ng)}.badge.hold{color:var(--hold);border-color:var(--hold)}
+.btns{display:flex;gap:6px;margin:10px 0}
+.btns button{flex:1}
+.b-ok{color:var(--ok);border-color:var(--ok)}.b-ng{color:var(--ng);border-color:var(--ng)}.b-hold{color:var(--hold);border-color:var(--hold)}
+.hit{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;cursor:pointer}
+.hit.on{border-color:var(--cur);box-shadow:0 0 0 2px var(--cur) inset}
+.hit .fn{font-weight:600;word-break:break-all}
+.hit .sn{margin-top:4px;word-break:break-word}
+mark{background:var(--hl);color:inherit;border-radius:2px;padding:0 1px}
+mark.cur{background:var(--cur)}
+.warn{background:#fff3cd;color:#5c4400;border-radius:6px;padding:6px 8px;font-size:12px;margin:6px 0}
+@media(prefers-color-scheme:dark){.warn{background:#3d3410;color:#f0dc9a}}
+#main{display:flex;flex-direction:column;min-width:0;min-height:0}
+#vbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card)}
+#vbar .fn{font-weight:600;flex:1;word-break:break-all}
+#viewer{flex:1;overflow:auto;padding:16px;background:var(--bg);min-height:0}
+#trans{border-top:1px solid var(--line);background:var(--card);max-height:38%;overflow:auto;padding:10px 14px;display:none}
+#trans.show{display:block}
+#trans .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#trans .box{background:var(--tr);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+.pg{position:relative;margin:0 auto;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff}
+.pg canvas,.pg img{display:block;width:100%;height:100%}
+.pg .hl{position:absolute;background:rgba(255,225,0,.45);mix-blend-mode:multiply;border-radius:2px}
+.pg .hl.cur{background:rgba(255,140,0,.55);outline:2px solid #e06a00}
+.txt{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 0;max-width:900px;margin:0 auto}
+.txt .ln{display:flex;gap:10px;padding:2px 12px;white-space:pre-wrap;word-break:break-word}
+.txt .no{color:var(--mut);min-width:34px;text-align:right;user-select:none}
+.sheet{border-collapse:collapse;background:var(--card);font-size:13px}
+.sheet td,.sheet th{border:1px solid var(--line);padding:3px 8px;max-width:340px;word-break:break-word;vertical-align:top}
+.sheet th{background:var(--bg);color:var(--mut);font-weight:400}
+.sheet td.hcell{background:var(--hl)}.sheet td.hcell.cur{background:var(--cur)}
+table.list{border-collapse:collapse;width:100%;font-size:13px}
+table.list td,table.list th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;cursor:pointer}
+table.list tr.on{background:var(--accbg)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0}
+.prog i{display:block;height:100%;background:var(--acc)}
+kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1>근거 검토 도구</h1>
+  <span class="muted small">체크리스트 값이 원문 어디에 있는지 한 항목씩 눈으로 확인</span>
+  <span class="sp"></span>
+  <button id="btnExport" style="display:none">결과 엑셀로 저장</button>
+  <button id="btnBack" style="display:none">설정으로</button>
+</header>
+
+<div id="setup">
+  <div class="card">
+    <h2>① AI 검토 결과 엑셀 (항목 · 값 · 근거파일 · 위치 · 근거문구)</h2>
+    <div class="muted small" style="margin-bottom:6px">'근거문구' 열이 있으면 AI가 인용한 문구가 원문에 실제로 있는지 확인합니다. 근거 열이 없는 일반 엑셀이면 값을 원문에서 직접 검색합니다.</div>
+    <div class="row">
+      <input type="file" id="fCheck" accept=".xlsx,.xlsm,.xls,.csv">
+      <select id="selSheet" style="display:none"></select>
+      <label class="small" id="hdrWrap" style="display:none">제목 행 번호 <input type="text" id="hdrRow" size="3" value="1"></label>
+    </div>
+    <div id="mapBox" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h2>② 근거 자료 (계약서 등 — 종류 무관)</h2>
+    <div class="row">
+      <label><button type="button" onclick="document.getElementById('fDir').click()">폴더 선택</button></label>
+      <label><button type="button" onclick="document.getElementById('fFiles').click()">파일 선택</button></label>
+      <input type="file" id="fDir" webkitdirectory multiple hidden>
+      <input type="file" id="fFiles" multiple hidden>
+      <span id="srcInfo" class="muted small">선택된 파일 없음</span>
+    </div>
+    <div class="muted small" style="margin-top:6px">PDF · Word(docx) · PowerPoint(pptx) · Excel/CSV · 텍스트 · 이미지(OCR). 폴더는 하위 폴더까지 모두 읽습니다.</div>
+    <div class="row" style="margin-top:8px">
+      <label><input type="checkbox" id="optOcr" checked> 스캔본·이미지는 OCR로 글자 인식 (느림, 처음 한 번 인터넷 필요)</label>
+    </div>
+  </div>
+  <details class="card">
+    <summary><b>처음이면: AI에게 검토를 시킬 요청문 만들기</b> <span class="muted small">(이 도구는 검증만 합니다. 검토는 쓰시는 Claude에게 시키세요)</span></summary>
+    <div style="display:grid;gap:8px;margin-top:10px">
+      <label class="small">검토할 파일/폴더 경로<input type="text" id="rqFiles" style="width:100%" placeholder="예: C:\Users\...\결산자료\독일\계약서"></label>
+      <label class="small">레퍼런스(기준) 경로 — 선택<input type="text" id="rqRef" style="width:100%" placeholder="예: C:\Users\...\리스\리스 계산 기준.xlsx"></label>
+      <label class="small">검토하고 싶은 내용(지시)<textarea id="rqTask" rows="3" style="width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit" placeholder="예: 매장별 리스개시일, 리스종료일, 복구의무 여부, 최초 계약기간(개월)을 찾아줘"></textarea></label>
+      <label class="small">결과 엑셀 저장 위치 — 선택<input type="text" id="rqOut" style="width:100%" placeholder="비우면 검토할 폴더에 저장"></label>
+      <div class="row"><button id="rqMake" class="pri">요청문 만들기</button><button id="rqTpl">결과 엑셀 양식 내려받기</button></div>
+      <textarea id="rqOutTxt" rows="9" readonly style="width:100%;display:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.5 inherit"></textarea>
+      <div class="row"><button id="rqCopy" style="display:none">요청문 복사</button><span class="muted small" id="rqMsg"></span></div>
+    </div>
+  </details>
+  <div class="row">
+    <button class="pri" id="btnStart" disabled>검토 시작</button>
+    <span id="loadInfo" class="muted small"></span>
+  </div>
+</div>
+
+<div id="app">
+  <aside id="side">
+    <div class="tabs"><button class="on" data-tab="review">검토</button><button data-tab="list">전체 목록</button></div>
+    <div id="sbody"></div>
+  </aside>
+  <section id="main">
+    <div id="vbar">
+      <span class="fn" id="vName">—</span>
+      <button id="pPrev">◀</button><select id="pSel"></select><button id="pNext">▶</button>
+      <label class="small"><input type="checkbox" id="optTr" checked> 한국어 번역</label>
+    </div>
+    <div id="viewer"><div class="muted">왼쪽에서 항목을 선택하면 원문 위치가 여기에 표시됩니다.</div></div>
+    <div id="trans"></div>
+  </section>
+</div>
+
+<script src="libs/pdf.min.js"></script>
+<script src="libs/pdf.worker.min.js"></script>
+<script src="libs/xlsx.full.min.js"></script>
+<script src="libs/jszip.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='libs/pdf.worker.min.js';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- 정규화 / 검색 ---------- */
+function normChar(ch){
+  if(/\s/.test(ch)||ch==='​')return '';
+  if(/[‐‑–—−]/.test(ch))return '-';
+  let c=ch.normalize('NFKC'); if(c.length!==1)c=ch;
+  const l=c.toLowerCase(); return l.length===1?l:c;
+}
+function normalize(str){let n='';const map=[];for(let i=0;i<str.length;i++){const c=normChar(str[i]);if(c){n+=c;map.push(i);}}return{n,map};}
+function finalize(p){
+  p.segStart=[];let o=0;
+  p.text=p.segs.map(s=>{p.segStart.push(o);o+=s.s.length+1;return s.s;}).join('\n');
+  const r=normalize(p.text);p.norm=r.n;p.map=r.map;return p;
+}
+function findInPage(p,v,loose){
+  const out=[],n=p.norm;if(!v)return out;let i=0;const c0=v[0],cl=v[v.length-1];
+  const T=p.text,AN=/[a-z0-9äöüß]/i,DG=/\d/;
+  while((i=n.indexOf(v,i))>=0){
+    const s=p.map[i],e=p.map[i+v.length-1]+1;
+    // 경계 검사는 공백을 제거하기 전의 원문 글자 기준 (예: "am 15." 의 공백은 경계)
+    const b=T[s-1]||'',a=T[e]||'';let ok=true;
+    if(!loose){
+      if(AN.test(c0)&&AN.test(b))ok=false;
+      if(AN.test(cl)&&AN.test(a))ok=false;
+      if(ok&&DG.test(c0)&&/[.,]/.test(b)&&DG.test(T[s-2]||''))ok=false;
+      if(ok&&DG.test(cl)&&/[.,]/.test(a)&&DG.test(T[e+1]||''))ok=false;
+    }
+    if(ok)out.push([s,e]);
+    i+=1;
+  }
+  return out;
+}
+function segOf(p,pos){let lo=0,hi=p.segStart.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(p.segStart[m]<=pos)lo=m;else hi=m-1;}return lo;}
+function piecesFor(p,ranges){ // ranges:[{a,b,cur}] -> Map seg -> [{s,e,cur}]
+  const m=new Map();
+  for(const r of ranges){
+    const k0=segOf(p,r.a),k1=segOf(p,Math.max(r.a,r.b-1));
+    for(let k=k0;k<=k1;k++){
+      const st=p.segStart[k],len=p.segs[k].s.length;
+      const s=Math.max(r.a,st)-st,e=Math.min(r.b,st+len)-st;
+      if(e>s){if(!m.has(k))m.set(k,[]);m.get(k).push({s,e,cur:r.cur});}
+    }
+  }
+  return m;
+}
+function markHtml(str,pcs){
+  if(!pcs||!pcs.length)return esc(str);
+  pcs=[...pcs].sort((x,y)=>x.s-y.s);let h='',pos=0;
+  for(const p of pcs){if(p.s<pos)continue;h+=esc(str.slice(pos,p.s))+`<mark class="${p.cur?'cur':''}">${esc(str.slice(p.s,p.e))}</mark>`;pos=p.e;}
+  return h+esc(str.slice(pos));
+}
+
+/* ---------- 값 → 검색할 표기 변형 ---------- */
+const MON_EN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MON_DE=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const ord=d=>(d%10===1&&d!==11)?'st':(d%10===2&&d!==12)?'nd':(d%10===3&&d!==13)?'rd':'th';
+function dateVariants(y,m,d){
+  const L=[],mm=pad(m),dd=pad(d);
+  const add=t=>L.push({t,label:'날짜 표기 변형',pri:8});
+  [`${y}-${mm}-${dd}`,`${y}.${mm}.${dd}`,`${y}/${mm}/${dd}`,`${y}-${m}-${d}`,`${y}.${m}.${d}`,`${y}/${m}/${d}`,
+   `${y}년${m}월${d}일`,`${dd}.${mm}.${y}`,`${d}.${m}.${y}`,`${dd}/${mm}/${y}`,`${d}/${m}/${y}`,`${mm}/${dd}/${y}`,
+   `${dd}-${mm}-${y}`,`${y}${mm}${dd}`].forEach(add);
+  const me=MON_EN[m-1],md=MON_DE[m-1];
+  for(const mn of new Set([me,me.slice(0,3),md,md.slice(0,3)])){
+    [`${mn} ${d}, ${y}`,`${mn} ${d} ${y}`,`${d} ${mn} ${y}`,`${d}. ${mn} ${y}`,`${d}${ord(d)} ${mn} ${y}`,`${mn} ${d}${ord(d)}, ${y}`].forEach(add);
+  }
+  return L;
+}
+function variantsFor(it){
+  const out=[];const disp=it.cell.disp.trim();
+  out.push({t:disp,label:'원문 그대로',pri:10});
+  let date=it.cell.date;
+  if(!date){const m=disp.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/);if(m)date={y:+m[1],m:+m[2],d:+m[3]};}
+  if(date)out.push(...dateVariants(date.y,date.m,date.d));
+  const numStr=disp.replace(/,/g,'');
+  if(!date&&/^-?\d+(\.\d+)?$/.test(numStr)){
+    const n=Number(numStr);
+    out.push({t:numStr,label:'숫자',pri:9});
+    if(Math.abs(n)>=1000&&Number.isInteger(n)){
+      out.push({t:n.toLocaleString('en-US'),label:'천단위 쉼표',pri:8});
+      out.push({t:n.toLocaleString('de-DE'),label:'천단위 점(유럽식)',pri:8});
+    }
+    if(/\(m\)|개월|month|monat|기간/i.test(it.header)&&Number.isInteger(n)){
+      for(const u of ['개월','months','month','monate','monaten'])out.push({t:n+u,label:`${n}개월 표기`,pri:8});
+      if(n%12===0){const y=n/12;for(const u of ['년','years','year','jahre','jahren','jahr'])out.push({t:y+u,label:`${n}개월 = ${y}년`,pri:7});}
+    }
+  }
+  if(/^(y|yes|예)$/i.test(disp))for(const t of ['Yes','Ja','예','있음','Y'])out.push({t,label:'여부 표기',pri:3});
+  if(/^(n|no|아니오)$/i.test(disp))for(const t of ['No','Nein','아니오','없음','N'])out.push({t,label:'여부 표기',pri:3});
+  const seen=new Set();
+  return out.filter(v=>{const k=normalize(v.t).n;if(!k||seen.has(k))return false;seen.add(k);v.n=k;return true;});
+}
+
+/* ---------- 파일 읽기 ---------- */
+const S={sheets:null,wb:null,headers:[],rows:[],roles:[],files:[],docs:[],items:[],cur:0,hits:[],hi:0,res:{},filter:'',manual:'',loose:false,tab:'review',auto:true};
+const isDate=z=>{try{return XLSX.SSF.is_date(z);}catch(e){return false;}};
+function cellDisplay(c){
+  if(c.t==='n'&&c.z&&isDate(c.z)){const o=XLSX.SSF.parse_date_code(c.v);return `${o.y}-${pad(o.m)}-${pad(o.d)}`;}
+  return c.w!=null?String(c.w):(c.v!=null?String(c.v):'');
+}
+function cellInfo(c){
+  if(!c)return{disp:''};
+  const o={disp:cellDisplay(c)};
+  if(c.t==='n'&&c.z&&isDate(c.z)){const x=XLSX.SSF.parse_date_code(c.v);o.date={y:x.y,m:x.m,d:x.d};}
+  return o;
+}
+function chunk(segs,n,prefix){
+  const pages=[];
+  for(let i=0;i<segs.length;i+=n){
+    const part=segs.slice(i,i+n);
+    pages.push(finalize({label:`${prefix} ${i+1}–${i+part.length}`,kind:'text',segs:part}));
+  }
+  if(!pages.length)pages.push(finalize({label:prefix,kind:'text',segs:[]}));
+  return pages;
+}
+let tessLoaded=null;
+function ensureTess(){
+  if(!tessLoaded)tessLoaded=new Promise((res,rej)=>{
+    const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    s.onload=res;s.onerror=()=>rej(new Error('OCR 라이브러리를 불러올 수 없음(인터넷 필요)'));document.head.appendChild(s);
+  });
+  return tessLoaded;
+}
+async function ocrCanvas(cv){
+  await ensureTess();
+  const r=await Tesseract.recognize(cv,'kor+eng+deu');
+  return r.data.words.filter(w=>w.text.trim()).map(w=>({s:w.text,l:w.bbox.x0/cv.width,t:w.bbox.y0/cv.height,w:(w.bbox.x1-w.bbox.x0)/cv.width,h:(w.bbox.y1-w.bbox.y0)/cv.height}));
+}
+async function loadPdf(d,ocr){
+  const buf=await d.file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf,cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',cMapPacked:true}).promise;
+  d.pdf=pdf;
+  for(let i=1;i<=pdf.numPages;i++){
+    const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
+    const segs=[];
+    for(const it of tc.items){
+      if(!it.str)continue;
+      const [,,,dd,e,f]=it.transform;const h=it.height||Math.abs(dd)||10;
+      segs.push({s:it.str,l:e/vp.width,t:(vp.height-f-h*0.85)/vp.height,w:it.width/vp.width,h:h*1.1/vp.height});
+    }
+    let p={label:'p.'+i,kind:'pos',segs,pdfNum:i,ratio:vp.height/vp.width};
+    if(!segs.some(s=>s.s.trim())){
+      d.note='글자 없는 페이지 있음(스캔본)';
+      if(ocr){
+        try{
+          const v2=pg.getViewport({scale:2}),cv=document.createElement('canvas');cv.width=v2.width;cv.height=v2.height;
+          await pg.render({canvasContext:cv.getContext('2d'),viewport:v2}).promise;
+          p.segs=await ocrCanvas(cv);p.ocr=true;
+        }catch(err){d.note='OCR 실패: '+err.message;}
+      }
+    }
+    d.pages.push(finalize(p));
+  }
+}
+async function loadSheet(d){
+  const wb=XLSX.read(await d.file.arrayBuffer(),{type:'array',cellNF:true,cellText:true});
+  for(const sn of wb.SheetNames){
+    const ws=wb.Sheets[sn];if(!ws['!ref'])continue;
+    const rg=XLSX.utils.decode_range(ws['!ref']);const grid=[],segs=[];
+    for(let r=rg.s.r;r<=Math.min(rg.e.r,rg.s.r+20000);r++){
+      const row=[];
+      for(let c=rg.s.c;c<=rg.e.c;c++){
+        const cell=ws[XLSX.utils.encode_cell({r,c})];const t=cell?cellDisplay(cell):'';
+        row.push(t);if(t!=='')segs.push({s:t,r:r-rg.s.r,c:c-rg.s.c});
+      }
+      grid.push(row);
+    }
+    d.pages.push(finalize({label:sn,kind:'sheet',segs,grid,r0:rg.s.r,c0:rg.s.c}));
+  }
+}
+async function loadDocx(d){
+  const z=await JSZip.loadAsync(await d.file.arrayBuffer());const f=z.file('word/document.xml');
+  const segs=[];
+  const parts=['word/document.xml',...Object.keys(z.files).filter(n=>/^word\/(header|footer|footnotes)\d*\.xml$/.test(n))];
+  for(const pn of parts){
+    if(!z.file(pn))continue;
+    const doc=new DOMParser().parseFromString(await z.file(pn).async('string'),'application/xml');
+    for(const p of doc.getElementsByTagName('w:p')){
+      const t=[...p.getElementsByTagName('w:t')].map(x=>x.textContent).join('');
+      if(t.trim())segs.push({s:t,ln:segs.length+1});
+    }
+  }
+  d.pages=chunk(segs,80,'문단');
+}
+async function loadPptx(d){
+  const z=await JSZip.loadAsync(await d.file.arrayBuffer());
+  const names=Object.keys(z.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.match(/\d+/)[0])-parseInt(b.match(/\d+/)[0]));
+  for(const n of names){
+    const doc=new DOMParser().parseFromString(await z.file(n).async('string'),'application/xml');
+    const segs=[];
+    for(const p of doc.getElementsByTagName('a:p')){
+      const t=[...p.getElementsByTagName('a:t')].map(x=>x.textContent).join('');
+      if(t.trim())segs.push({s:t,ln:segs.length+1});
+    }
+    d.pages.push(finalize({label:'슬라이드 '+n.match(/\d+/)[0],kind:'text',segs}));
+  }
+}
+async function loadText(d){
+  const buf=await d.file.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);
+  if(t.includes('�')){try{t=new TextDecoder('euc-kr').decode(buf);}catch(e){}}
+  const segs=[];t.split(/\r?\n/).forEach((l,i)=>{if(l.trim())segs.push({s:l,ln:i+1});});
+  d.pages=chunk(segs,80,'줄');
+}
+async function loadImage(d,ocr){
+  const url=URL.createObjectURL(d.file);
+  const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
+  const p={label:'이미지',kind:'pos',img:url,segs:[],ratio:img.naturalHeight/img.naturalWidth};
+  if(ocr){
+    try{const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);p.segs=await ocrCanvas(cv);p.ocr=true;}
+    catch(err){d.note='OCR 실패: '+err.message;}
+  }else d.note='OCR 꺼짐 — 눈으로만 확인 가능';
+  d.pages.push(finalize(p));
+}
+async function loadDoc(f,ocr){
+  const name=f.webkitRelativePath||f.name,ext=(f.name.split('.').pop()||'').toLowerCase();
+  const d={name,file:f,ext,pages:[]};
+  try{
+    if(ext==='pdf')await loadPdf(d,ocr);
+    else if(['xlsx','xlsm','xls','xlsb','csv','tsv','ods'].includes(ext))await loadSheet(d);
+    else if(ext==='docx')await loadDocx(d);
+    else if(ext==='pptx')await loadPptx(d);
+    else if(['png','jpg','jpeg','gif','bmp','webp'].includes(ext))await loadImage(d,ocr);
+    else if(['txt','md','log','json','xml','html','htm','eml'].includes(ext))await loadText(d);
+    else d.note='지원하지 않는 형식(건너뜀)';
+  }catch(err){d.note='읽기 실패: '+err.message;d.pages=[];}
+  return d;
+}
+
+/* ---------- 설정 화면 ---------- */
+const KEYRE=/국가|코드|매장|명칭|이름|name|code|store|id|번호|no\.?$/i;
+function guessRole(t){
+  if(/근거\s*문구|근거\s*문장|인용|원문\s*발췌|quote|evidence/i.test(t))return 'quote';
+  if(/근거\s*파일|출처\s*파일|source\s*file|^파일/i.test(t))return 'file';
+  if(/근거\s*위치|출처\s*위치|위치|페이지|page|조항|location/i.test(t))return 'loc';
+  if(/^항목(명)?$|^item$|^field$/i.test(t))return 'item';
+  return KEYRE.test(t)?'key':'review';
+}
+function renderMap(){
+  if(!S.rows.length){$('#mapBox').innerHTML='';return;}
+  const h=S.headers;
+  let html='<div class="muted small" style="margin-bottom:4px">각 열의 역할: <b>검토</b>=원문에서 찾아 확인할 값 / <b>키</b>=어느 행인지 알려주는 값(검색 우선순위에 사용) / <b>제외</b></div><table class="map"><tr><th>열</th><th>예시</th><th>역할</th></tr>';
+  h.forEach((t,i)=>{
+    const ex=(S.rows[0]&&S.rows[0][i]&&S.rows[0][i].disp)||'';
+    html+=`<tr><td>${esc(t||'(빈 제목)')}</td><td class="muted">${esc(ex)}</td><td><select data-c="${i}">
+      <option value="review">검토 값</option><option value="key">키(행 구분)</option><option value="item">항목명</option><option value="file">AI 출처 파일</option><option value="loc">AI 출처 위치</option><option value="quote">AI 근거문구</option><option value="skip">제외</option></select></td></tr>`;
+  });
+  $('#mapBox').innerHTML=html+'</table>';
+  $('#mapBox').querySelectorAll('select').forEach(sel=>{
+    const i=+sel.dataset.c;sel.value=S.roles[i];sel.onchange=()=>{S.roles[i]=sel.value;};
+  });
+}
+function loadChecklistSheet(){
+  const ws=S.wb.Sheets[$('#selSheet').value];
+  const rg=XLSX.utils.decode_range(ws['!ref']||'A1');const all=[];
+  for(let r=rg.s.r;r<=rg.e.r;r++){const row=[];for(let c=rg.s.c;c<=rg.e.c;c++)row.push(cellInfo(ws[XLSX.utils.encode_cell({r,c})]));all.push(row);}
+  let hr=parseInt($('#hdrRow').value)-1;
+  if(isNaN(hr)||hr<0||hr>=all.length)hr=0;
+  S.headers=all[hr].map(c=>c.disp.trim());
+  S.rows=all.slice(hr+1).filter(r=>r.some(c=>c.disp.trim()!==''));
+  S.rowNo=all.slice(hr+1).map((r,i)=>i+hr+2).filter((_,i)=>all.slice(hr+1)[i].some(c=>c.disp.trim()!==''));
+  S.roles=S.headers.map(guessRole);
+  if(!S.roles.includes('key')&&!S.roles.includes('quote')&&S.roles.length)S.roles[0]='key';
+  renderMap();checkReady();
+}
+$('#fCheck').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  S.wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellNF:true,cellText:true});S.checkName=f.name;
+  const sel=$('#selSheet');sel.innerHTML=S.wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join('');
+  sel.style.display=S.wb.SheetNames.length>1?'':'none';$('#hdrWrap').style.display='';
+  sel.onchange=loadChecklistSheet;$('#hdrRow').onchange=loadChecklistSheet;loadChecklistSheet();
+};
+function setFiles(list){
+  S.files=[...list].filter(f=>!/^~\$|^\.|Thumbs\.db$/i.test(f.name));
+  const ext={};S.files.forEach(f=>{const x=(f.name.split('.').pop()||'?').toLowerCase();ext[x]=(ext[x]||0)+1;});
+  $('#srcInfo').textContent=S.files.length?`${S.files.length}개 파일 (${Object.entries(ext).map(([k,v])=>k+' '+v).join(', ')})`:'선택된 파일 없음';
+  checkReady();
+}
+$('#fDir').onchange=e=>setFiles(e.target.files);
+$('#fFiles').onchange=e=>setFiles(e.target.files);
+function checkReady(){$('#btnStart').disabled=!(S.rows.length&&S.files.length);}
+$('#btnStart').onclick=async()=>{
+  $('#btnStart').disabled=true;S.docs=[];const ocr=$('#optOcr').checked;
+  for(let i=0;i<S.files.length;i++){
+    $('#loadInfo').textContent=`원문 읽는 중 ${i+1}/${S.files.length} — ${S.files[i].name}`;
+    await sleep(0);
+    const d=await loadDoc(S.files[i],ocr);d.i=i;S.docs.push(d);
+  }
+  const skipped=S.docs.filter(d=>d.note&&!d.pages.length).length;
+  $('#loadInfo').textContent=`완료: ${S.docs.length-skipped}개 읽음${skipped?`, ${skipped}개 건너뜀`:''}`;
+  buildItems();startReview();
+};
+function buildItems(){
+  S.items=[];
+  const col=r=>S.roles.indexOf(r);
+  if(S.roles.includes('quote')){ // AI 결과 파일 모드: 한 행 = 한 항목
+    const cF=col('file'),cL=col('loc'),cQ=col('quote'),cI=col('item');
+    const cV=S.roles.indexOf('review');
+    S.rows.forEach((row,ri)=>{
+      const g=c=>c>=0&&row[c]?row[c].disp.trim():'';
+      const keys=[];S.roles.forEach((r,c)=>{if(r==='key'&&g(c))keys.push(g(c));});
+      const cell=cV>=0&&row[cV]?row[cV]:{disp:''};
+      if(!cell.disp.trim()&&!g(cQ))return;
+      S.items.push({id:ri+'|q',ri,rowNo:S.rowNo[ri],col:cV,header:g(cI)||(cV>=0?S.headers[cV]:'항목'),cell,keys,
+        claim:{file:g(cF),loc:g(cL),quote:g(cQ)}});
+    });
+    return;
+  }
+  S.rows.forEach((row,ri)=>{
+    const keys=[];S.roles.forEach((r,c)=>{if(r==='key'&&row[c]&&row[c].disp.trim())keys.push(row[c].disp.trim());});
+    S.roles.forEach((r,c)=>{
+      if(r!=='review'||!row[c]||!row[c].disp.trim())return;
+      S.items.push({id:ri+'|'+c,ri,rowNo:S.rowNo[ri],col:c,header:S.headers[c],cell:row[c],keys});
+    });
+  });
+}
+
+/* ---------- 검토 화면 ---------- */
+function startReview(){
+  $('#setup').style.display='none';$('#app').style.display='grid';
+  $('#btnExport').style.display='';$('#btnBack').style.display='';
+  S.cur=0;S.res={};goItem(0);
+}
+$('#btnBack').onclick=()=>{$('#setup').style.display='';$('#app').style.display='none';$('#btnExport').style.display='none';$('#btnBack').style.display='none';};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));S.tab=b.dataset.tab;renderSide();
+});
+function findQuote(p,qn){
+  const n=p.norm;const i=n.indexOf(qn);
+  if(i>=0)return{a:p.map[i],b:p.map[i+qn.length-1]+1,kind:'exact'};
+  const L=Math.min(30,Math.floor(qn.length/2));if(L<10)return null;
+  const ip=n.indexOf(qn.slice(0,L));if(ip<0)return null;
+  const is=n.indexOf(qn.slice(-L),ip+L);
+  const end=(is>=0&&is+L-ip<qn.length*2+40)?is+L:Math.min(ip+qn.length,n.length);
+  return{a:p.map[ip],b:p.map[end-1]+1,kind:'partial'};
+}
+function claimHits(it){
+  const out=[];const c=it.claim;it.qstate='none';it.qother=false;
+  if(!c||!c.quote)return out;
+  const qn=normalize(c.quote).n;if(!qn)return out;
+  const fn=normalize((c.file||'').split(/[\\/]/).pop()).n;
+  for(const d of S.docs){
+    if(S.filter!==''&&String(d.i)!==S.filter)continue;
+    const fm=!!fn&&normalize(d.name).n.includes(fn);
+    d.pages.forEach((p,pi)=>{
+      const r=findQuote(p,qn);if(!r)return;
+      out.push({d,pi,a:r.a,b:r.b,kind:r.kind,fm,
+        v:{label:r.kind==='exact'?'AI 근거문구와 일치':'AI 근거문구와 일부만 일치',pri:0,n:''},
+        score:100+(r.kind==='exact'?10:0)+(fm?20:0)});
+    });
+  }
+  out.sort((x,y)=>y.score-x.score);
+  if(out.length){it.qstate=out.some(h=>h.kind==='exact')?'exact':'partial';it.qother=!!fn&&!out.some(h=>h.fm);}
+  return out;
+}
+function computeHits(it){
+  const hits=[];const seen=new Set();
+  const qh=S.manual.trim()?[]:claimHits(it);
+  let vs;
+  if(S.manual.trim())vs=[{t:S.manual.trim(),label:'직접 검색',pri:10,n:normalize(S.manual).n}];
+  else vs=variantsFor(it);
+  it.vs=vs;
+  const keyN=it.keys.map(k=>normalize(k).n).filter(Boolean);
+  for(const d of S.docs){
+    if(S.filter!==''&&String(d.i)!==S.filter)continue;
+    const nameN=normalize(d.name).n;
+    if(d.hasKey===undefined)d.hasKey={};
+    const dk=keyN.some(k=>{if(d.hasKey[k]===undefined)d.hasKey[k]=d.pages.some(p=>p.norm.includes(k));return d.hasKey[k];});
+    const nk=keyN.some(k=>nameN.includes(k));
+    d.pages.forEach((p,pi)=>{
+      const pk=keyN.some(k=>p.norm.includes(k));
+      for(const v of vs)for(const [a,b] of findInPage(p,v.n,S.loose)){
+        const key=d.i+'|'+pi+'|'+a;if(seen.has(key))continue;seen.add(key);
+        hits.push({d,pi,a,b,v,score:v.pri+(dk?5:0)+(pk?3:0)+(nk?2:0)});
+      }
+    });
+  }
+  hits.sort((x,y)=>y.score-x.score||x.d.i-y.d.i||x.pi-y.pi||x.a-y.a);
+  // AI 근거문구가 이미 덮는 범위 안의 값 후보는 목록에서 제외
+  const rest=qh.length?hits.filter(h=>!qh.some(q=>q.d===h.d&&q.pi===h.pi&&h.a>=q.a&&h.b<=q.b)):hits;
+  const all=qh.concat(rest);
+  it.total=all.length;return all.slice(0,300);
+}
+function goItem(i){
+  S.cur=Math.max(0,Math.min(S.items.length-1,i));S.manual='';S.hi=0;
+  const it=S.items[S.cur];S.hits=computeHits(it);
+  renderSide();showHit();
+}
+function recompute(){const it=S.items[S.cur];S.hits=computeHits(it);S.hi=0;renderSide();showHit();}
+function snippetHtml(h,w=60){
+  const p=h.d.pages[h.pi];
+  const a=Math.max(0,h.a-w),b=Math.min(p.text.length,h.b+w);
+  const pre=p.text.slice(a,h.a),mid=p.text.slice(h.a,h.b),post=p.text.slice(h.b,b);
+  return (a>0?'…':'')+esc(pre.replace(/\s+/g,' '))+'<mark class="cur">'+esc(mid.replace(/\s+/g,' '))+'</mark>'+esc(post.replace(/\s+/g,' '))+(b<p.text.length?'…':'');
+}
+function statusBadge(id){const r=S.res[id];if(!r)return '<span class="badge">미검토</span>';return `<span class="badge ${r.st}">${{ok:'일치',ng:'불일치',hold:'보류'}[r.st]}</span>`;}
+function claimBlock(it){
+  const c=it.claim;
+  let st;
+  if(!c.quote)st='<div class="warn">AI가 근거문구를 적지 않았습니다. 아래 값 검색 결과로 직접 확인하세요.</div>';
+  else if(it.qstate==='exact')st=`<div class="badge ok" style="margin:4px 0">✔ 근거문구가 원문에 그대로 있음</div>${it.qother?'<div class="warn">단, AI가 적은 파일이 아닌 다른 파일에서 발견됐습니다.</div>':''}<div class="small muted">문구 존재만 확인한 것이므로, 이 문구가 위 값을 실제로 뒷받침하는지는 직접 판단하세요.</div>`;
+  else if(it.qstate==='partial')st='<div class="badge hold" style="margin:4px 0">△ 근거문구가 일부만 일치</div><div class="small muted">AI가 문구를 바꿔 적었을 수 있어요. 원문을 직접 읽어 확인하세요.</div>';
+  else st='<div class="warn" style="background:#fde2de;color:#7a1a10"><b>✖ AI가 제시한 근거문구를 원문에서 찾지 못했습니다.</b> 잘못 인용했거나 없는 내용일 수 있어요. 불일치로 볼지 직접 확인하세요.</div>';
+  return `<div class="card" style="padding:8px 10px;margin:8px 0"><div class="small muted">AI가 제시한 출처</div>
+    <div class="small"><b>${esc(c.file||'(파일 미기재)')}</b> · ${esc(c.loc||'(위치 미기재)')}</div>
+    ${c.quote?`<div class="small" style="margin-top:4px;padding:4px 6px;background:var(--accbg);border-radius:6px">“${esc(c.quote)}”</div>`:''}${st}</div>`;
+}
+function renderSide(){
+  const body=$('#sbody');
+  if(S.tab==='list'){
+    body.innerHTML='<table class="list"><tr><th>#</th><th>행/키</th><th>항목</th><th>값</th><th>판정</th></tr>'+
+      S.items.map((it,i)=>`<tr data-i="${i}" class="${i===S.cur?'on':''}"><td>${i+1}</td><td>${esc(it.keys.join(' / '))}</td><td>${esc(it.header)}</td><td>${esc(it.cell.disp)}</td><td>${statusBadge(it.id)}</td></tr>`).join('')+'</table>';
+    body.querySelectorAll('tr[data-i]').forEach(tr=>tr.onclick=()=>{S.tab='review';document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='review'));goItem(+tr.dataset.i);});
+    return;
+  }
+  const it=S.items[S.cur];if(!it){body.innerHTML='<div class="muted">검토할 항목이 없습니다.</div>';return;}
+  const cnt={ok:0,ng:0,hold:0};Object.values(S.res).forEach(r=>cnt[r.st]++);
+  const done=cnt.ok+cnt.ng+cnt.hold;
+  const shortWarn=it.vs.some(v=>v.n.length<=2)&&!S.manual;
+  let html=`<div class="item">
+    <div class="small muted">${S.cur+1} / ${S.items.length} · 일치 ${cnt.ok} · 불일치 ${cnt.ng} · 보류 ${cnt.hold}</div>
+    <div class="prog"><i style="width:${done/S.items.length*100}%"></i></div>
+    <div class="small muted">엑셀 ${it.rowNo}행 · ${esc(it.keys.join(' / ')||'(키 없음)')}</div>
+    <div><b>${esc(it.header)}</b> ${statusBadge(it.id)}</div>
+    <div class="val">${esc(it.cell.disp)}</div>
+    ${it.claim?claimBlock(it):''}
+    ${shortWarn?'<div class="warn">값이 너무 짧아(Y/N 등) 우연히 일치한 곳이 많을 수 있어요. 아래 후보의 문맥을 꼭 확인하세요.</div>':''}
+    <div class="btns"><button id="bPrev">← 이전</button><button id="bNext" class="pri">다음 →</button></div>
+    <div class="btns"><button class="b-ok" data-st="ok">① 일치</button><button class="b-ng" data-st="ng">② 불일치</button><button class="b-hold" data-st="hold">③ 보류</button></div>
+    <div class="row small"><label><input type="checkbox" id="cAuto" ${S.auto?'checked':''}> 판정 후 자동으로 다음 항목</label></div>
+    <input type="text" id="memo" placeholder="메모 (선택)" style="width:100%;margin:6px 0" value="${esc((S.res[it.id]||{}).memo||'')}">
+    <hr style="border:0;border-top:1px solid var(--line)">
+    <div class="row" style="margin:6px 0">
+      <input type="text" id="mq" placeholder="직접 검색 (Ctrl+F처럼)" style="flex:1" value="${esc(S.manual)}">
+      <button id="mqGo">검색</button>
+    </div>
+    <div class="row small" style="margin-bottom:6px">
+      <select id="docFilter"><option value="">모든 파일</option>${S.docs.filter(d=>d.pages.length).map(d=>`<option value="${d.i}" ${String(d.i)===S.filter?'selected':''}>${esc(d.name)}</option>`).join('')}</select>
+      <label><input type="checkbox" id="cLoose" ${S.loose?'checked':''}> 부분일치 허용</label>
+    </div>
+    <div class="small muted">${S.manual?'직접 검색':'자동 검색'} 결과: ${it.total}건${it.total>S.hits.length?` (상위 ${S.hits.length}건 표시)`:''} <span class="muted">· ↑↓ 후보 이동</span></div>`;
+  if(!S.manual){const lbl=[...new Set(it.vs.map(v=>v.label))];html+=`<div class="small muted">검색한 표기: ${it.vs.slice(0,6).map(v=>esc(v.t)).join(', ')}${it.vs.length>6?` 외 ${it.vs.length-6}개`:''}</div>`;}
+  if(!S.hits.length)html+='<div class="warn" style="margin-top:8px">원문에서 찾지 못했어요. 표기가 다르거나(번역·약어), 스캔본일 수 있습니다. 직접 검색을 써보세요. 찾지 못한 것 자체가 불일치 신호일 수 있습니다.</div>';
+  S.hits.forEach((h,i)=>{
+    html+=`<div class="hit ${i===S.hi?'on':''}" data-h="${i}"><div class="fn">${esc(h.d.name)}</div>
+      <div class="small muted">${esc(h.d.pages[h.pi].label)} · ${esc(h.v.label)}${h.d.pages[h.pi].ocr?' · OCR':''}</div>
+      <div class="sn small">${snippetHtml(h)}</div></div>`;
+  });
+  html+='</div>';body.innerHTML=html;
+  const dnote=S.docs.filter(d=>d.note);
+  if(dnote.length)body.insertAdjacentHTML('beforeend',`<div class="small muted" style="margin-top:12px">⚠ 참고: ${dnote.map(d=>esc(d.name)+' — '+esc(d.note)).join('<br>')}</div>`);
+  $('#bPrev').onclick=()=>goItem(S.cur-1);$('#bNext').onclick=()=>goItem(S.cur+1);
+  body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>mark(b.dataset.st));
+  $('#cAuto').onchange=e=>S.auto=e.target.checked;
+  $('#memo').onchange=e=>{(S.res[it.id]=S.res[it.id]||{st:'hold'}).memo=e.target.value;};
+  $('#mqGo').onclick=()=>{S.manual=$('#mq').value;recompute();};
+  $('#mq').onkeydown=e=>{if(e.key==='Enter'){S.manual=e.target.value;recompute();}};
+  $('#docFilter').onchange=e=>{S.filter=e.target.value;recompute();};
+  $('#cLoose').onchange=e=>{S.loose=e.target.checked;recompute();};
+  body.querySelectorAll('.hit').forEach(el=>el.onclick=()=>{S.hi=+el.dataset.h;markHitSel();showHit();});
+}
+function markHitSel(){document.querySelectorAll('.hit').forEach((el,i)=>el.classList.toggle('on',i===S.hi));const on=document.querySelector('.hit.on');if(on)on.scrollIntoView({block:'nearest'});}
+function mark(st){
+  const it=S.items[S.cur];const h=S.hits[S.hi];
+  const old=S.res[it.id]||{};
+  S.res[it.id]={st,memo:$('#memo')?$('#memo').value:old.memo,
+    file:h?h.d.name:'',loc:h?h.d.pages[h.pi].label:'',
+    quote:h?h.d.pages[h.pi].text.slice(Math.max(0,h.a-80),h.b+80).replace(/\s+/g,' '):''};
+  if(S.auto&&S.cur<S.items.length-1)goItem(S.cur+1);else renderSide();
+}
+
+/* ---------- 원문 뷰어 ---------- */
+let rtoken=0;
+function pageSelect(){
+  const h=S.hits[S.hi];const sel=$('#pSel');
+  if(!S.view){sel.innerHTML='';return;}
+  const d=S.view.d;
+  sel.innerHTML=d.pages.map((p,i)=>`<option value="${i}" ${i===S.view.pi?'selected':''}>${esc(p.label)}</option>`).join('');
+  $('#vName').textContent=d.name;
+}
+async function showHit(){
+  const h=S.hits[S.hi];
+  if(!h){$('#vName').textContent='—';$('#pSel').innerHTML='';$('#viewer').innerHTML='<div class="muted">표시할 위치가 없습니다.</div>';$('#trans').classList.remove('show');S.view=null;return;}
+  S.view={d:h.d,pi:h.pi};await renderPage(h.d,h.pi,true);translateHit(h);
+}
+async function renderPage(d,pi,focus){
+  const tk=++rtoken;S.view={d,pi};pageSelect();
+  const p=d.pages[pi];const hv=$('#viewer');
+  const cur=S.hits[S.hi];
+  const ranges=S.hits.filter(h=>h.d===d&&h.pi===pi).map(h=>({a:h.a,b:h.b,cur:h===cur}));
+  const pcs=piecesFor(p,ranges);
+  if(p.kind==='pos'){
+    const W=Math.min(hv.clientWidth-32,980);
+    const wrap=document.createElement('div');wrap.className='pg';wrap.style.width=W+'px';wrap.style.height=(W*p.ratio)+'px';
+    if(p.img){const im=document.createElement('img');im.src=p.img;wrap.appendChild(im);}
+    else{
+      const pg=await d.pdf.getPage(p.pdfNum);if(tk!==rtoken)return;
+      const v0=pg.getViewport({scale:1}),sc=W/v0.width*(window.devicePixelRatio||1),vp=pg.getViewport({scale:sc});
+      const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;wrap.appendChild(cv);
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;if(tk!==rtoken)return;
+    }
+    for(const [k,arr] of pcs){
+      const sg=p.segs[k],len=sg.s.length||1;
+      for(const x of arr){
+        const r=document.createElement('div');r.className='hl'+(x.cur?' cur':'');
+        r.style.left=(sg.l+sg.w*x.s/len)*100+'%';r.style.top=sg.t*100+'%';
+        r.style.width=Math.max(sg.w*(x.e-x.s)/len,0.004)*100+'%';r.style.height=sg.h*100+'%';wrap.appendChild(r);
+      }
+    }
+    hv.innerHTML='';hv.appendChild(wrap);
+    if(focus){const c=wrap.querySelector('.hl.cur')||wrap.querySelector('.hl');if(c)c.scrollIntoView({block:'center'});else hv.scrollTop=0;}
+  }else if(p.kind==='sheet'){
+    const hitRows=[...pcs.keys()].map(k=>p.segs[k].r);
+    const curK=[...pcs.entries()].find(([k,a])=>a.some(x=>x.cur));
+    const center=curK?p.segs[curK[0]].r:(hitRows[0]||0);
+    const r0=Math.max(0,center-120),r1=Math.min(p.grid.length,center+120);
+    const ncol=Math.max(...p.grid.slice(r0,r1).map(r=>r.length),1);
+    const cellK=new Map();p.segs.forEach((s,k)=>cellK.set(s.r+'_'+s.c,k));
+    let t='<table class="sheet"><tr><th></th>'+Array.from({length:ncol},(_,c)=>`<th>${XLSX.utils.encode_col(c+p.c0)}</th>`).join('')+'</tr>';
+    for(let r=r0;r<r1;r++){
+      t+=`<tr><th>${r+p.r0+1}</th>`;
+      for(let c=0;c<ncol;c++){
+        const k=cellK.get(r+'_'+c),arr=k!==undefined?pcs.get(k):null;
+        const txt=p.grid[r][c]||'';
+        t+=`<td class="${arr?'hcell'+(arr.some(x=>x.cur)?' cur':''):''}">${arr?markHtml(txt,arr.map(x=>({...x,cur:false}))):esc(txt)}</td>`;
+      }
+      t+='</tr>';
+    }
+    hv.innerHTML=(r0>0||r1<p.grid.length?`<div class="small muted" style="margin-bottom:6px">${r0+p.r0+1}~${r1+p.r0}행만 표시 (전체 ${p.grid.length}행)</div>`:'')+t+'</table>';
+    if(focus){const c=hv.querySelector('td.cur')||hv.querySelector('td.hcell');if(c)c.scrollIntoView({block:'center',inline:'center'});}
+  }else{
+    let html='<div class="txt">';
+    p.segs.forEach((s,k)=>{html+=`<div class="ln" data-k="${k}"><span class="no">${s.ln||k+1}</span><span>${markHtml(s.s,pcs.get(k))}</span></div>`;});
+    hv.innerHTML=html+(p.segs.length?'':'<div class="muted" style="padding:12px">글자가 없는 페이지입니다.</div>')+'</div>';
+    if(focus){const c=hv.querySelector('mark.cur')||hv.querySelector('mark');if(c)c.scrollIntoView({block:'center'});else hv.scrollTop=0;}
+  }
+}
+$('#pSel').onchange=e=>{if(S.view)renderPage(S.view.d,+e.target.value,true);};
+$('#pPrev').onclick=()=>{if(S.view&&S.view.pi>0)renderPage(S.view.d,S.view.pi-1,true);};
+$('#pNext').onclick=()=>{if(S.view&&S.view.pi<S.view.d.pages.length-1)renderPage(S.view.d,S.view.pi+1,true);};
+
+/* ---------- 한국어 번역 (Chrome 내장 온디바이스 번역) ---------- */
+const trCache={},trObj={};
+function guessLang(t){
+  if(/[가-힣]/.test(t)&&(t.match(/[가-힣]/g).length/Math.max(t.length,1))>0.15)return 'ko';
+  if(/[぀-ヿ]/.test(t))return 'ja';
+  if(/[一-鿿]/.test(t))return 'zh';
+  const w=t.toLowerCase().match(/[a-zäöüß]+/g)||[];
+  const de=w.filter(x=>['der','die','das','und','nicht','ist','den','dem','des','mit','für','von','zu','bei','vertrag','mieter','vermieter','wird','werden','sich','auf','eine','ein'].includes(x)).length;
+  const en=w.filter(x=>['the','and','of','to','is','shall','be','by','for','with','this','that','lease','tenant','landlord','agreement','on','in'].includes(x)).length;
+  const fr=w.filter(x=>['le','la','les','des','et','est','pour','dans','bail','locataire'].includes(x)).length;
+  const es=w.filter(x=>['el','los','las','y','de','es','para','arrendatario','contrato'].includes(x)).length;
+  const m=Math.max(de,en,fr,es);if(m===0)return 'en';
+  return m===de?'de':m===fr?'fr':m===es?'es':'en';
+}
+async function detectLang(t){
+  try{
+    if('LanguageDetector' in self){
+      if(!trObj.det)trObj.det=await LanguageDetector.create();
+      const r=await trObj.det.detect(t);
+      if(r&&r[0]&&r[0].confidence>0.5&&r[0].detectedLanguage!=='und')return r[0].detectedLanguage;
+    }
+  }catch(e){}
+  return guessLang(t);
+}
+async function getTranslator(src,create,onStage){
+  if(trObj[src])return trObj[src];
+  if(!('Translator' in self))throw new Error('unsupported');
+  const tmo=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+  onStage&&onStage('번역 엔진 확인 중…');
+  const av=await tmo(Translator.availability({sourceLanguage:src,targetLanguage:'ko'}),8000);
+  if(av==='unavailable')throw new Error('unavailable');
+  if(av!=='available'&&!create)throw new Error('need-download');
+  onStage&&onStage(av==='available'?'번역 엔진 준비 중…':'번역 모델 다운로드 중… 0%');
+  trObj[src]=await tmo(Translator.create({sourceLanguage:src,targetLanguage:'ko',
+    monitor(m){m.addEventListener('downloadprogress',e=>onStage&&onStage('번역 모델 다운로드 중… '+Math.round(e.loaded*100)+'%'));}}),
+    create?900000:30000);
+  return trObj[src];
+}
+function ctxText(h){
+  const p=h.d.pages[h.pi];const k0=Math.max(0,segOf(p,h.a)-2),k1=Math.min(p.segs.length-1,segOf(p,Math.max(h.a,h.b-1))+2);
+  let t=p.segs.slice(k0,k1+1).map(s=>s.s).join(p.kind==='pos'?' ':'\n');
+  return t.length>900?t.slice(0,900)+'…':t;
+}
+async function apiTranslate(text,langName,key){
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),30000);
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:ctl.signal,
+      headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:2000,messages:[{role:'user',content:`다음 ${langName} 계약서 문구를 한국어로 정확히 번역하세요. 숫자·날짜·고유명사는 원문 그대로 유지하고, 번역문만 출력하세요.\n\n${text}`}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error('API 오류: '+((j.error&&j.error.message)||r.status));
+    return j.content.map(c=>c.text||'').join('').trim();
+  }catch(e){throw new Error(e.name==='AbortError'?'API 응답 시간 초과':e.message);}
+  finally{clearTimeout(to);}
+}
+function splitSentences(t){
+  const parts=t.split(/(?<=[.!?。])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
+  const out=[];for(const p of parts){if(p.length<=220)out.push(p);else for(let i=0;i<p.length;i+=200)out.push(p.slice(i,i+200));}
+  return out;
+}
+async function translateHit(h,create){
+  const box=$('#trans');
+  if(!$('#optTr').checked){box.classList.remove('show');return;}
+  const src=ctxText(h);box.classList.add('show');
+  const lang=await detectLang(src);
+  if(S.hits[S.hi]!==h)return;
+  const langName={ko:'한국어',en:'영어',de:'독일어',fr:'프랑스어',es:'스페인어',ja:'일본어',zh:'중국어'}[lang]||lang;
+  const head=`<div class="small muted" style="margin-bottom:6px">근거 주변 문맥 · 감지된 언어: <b>${esc(langName)}</b> · 번역은 참고용이며 <b>원문이 기준</b>입니다</div>`;
+  if(lang==='ko'){box.innerHTML=head+'<div class="small">원문이 이미 한국어입니다.</div>';return;}
+  const ext=`<div class="small" style="margin-top:6px">다른 번역기로 보기(<b>원문이 해당 사이트로 전송됩니다</b>): <a href="https://translate.google.com/?sl=auto&tl=ko&op=translate&text=${encodeURIComponent(src)}" target="_blank" rel="noopener">Google 번역</a> · <a href="https://www.deepl.com/translator#auto/ko/${encodeURIComponent(src)}" target="_blank" rel="noopener">DeepL</a> · <button id="trCopy">원문 복사</button></div>`;
+  const draw=(trText,status,warn)=>{
+    box.innerHTML=head+`<div class="cols"><div><div class="small muted">원문</div><div class="box">${esc(src)}</div></div>
+      <div><div class="small muted">한국어 (기계번역)${status?` — <b>${esc(status)}</b>`:''}</div>
+      ${warn?`<div class="warn">${warn}</div>`:''}<div class="box">${esc(trText||'')}</div></div></div>`+ext;
+    const cp=$('#trCopy');if(cp)cp.onclick=()=>navigator.clipboard.writeText(src);
+  };
+  const key=lang+'|'+src;
+  if(trCache[key]){draw(trCache[key]);return;}
+  let ak='';try{ak=localStorage.getItem('ak')||'';}catch(e){}
+  if(ak){
+    try{
+      draw('','Claude로 번역 중…');
+      const out=await apiTranslate(src,langName,ak);trCache[key]=out;
+      if(S.hits[S.hi]===h)draw(out,'Claude API');
+    }catch(err){
+      if(S.hits[S.hi]!==h)return;
+      draw('','',esc(err.message)+' <button id="akClear">API 키 삭제</button>');
+      const c=$('#akClear');if(c)c.onclick=()=>{try{localStorage.removeItem('ak');}catch(e){}translateHit(h);};
+    }
+    return;
+  }
+  draw('','번역 준비 중…');
+  try{
+    const tr=await getTranslator(lang,create,st=>{if(S.hits[S.hi]===h)draw('',st);});
+    const sents=splitSentences(src),done=[];
+    for(let i=0;i<sents.length;i++){
+      if(S.hits[S.hi]!==h)return;
+      draw(done.join('\n'),`번역 중 ${i+1}/${sents.length}`);
+      const r=await Promise.race([tr.translate(sents[i]),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),25000))]);
+      done.push(r);
+    }
+    trCache[key]=done.join('\n');
+    if(S.hits[S.hi]===h)draw(trCache[key]);
+  }catch(err){
+    if(S.hits[S.hi]!==h)return;
+    let warn;
+    if(err.message==='need-download')warn=`${esc(langName)}→한국어 번역 모델을 처음 한 번 내려받아야 합니다. <button id="trDl">번역 모델 다운로드</button>`;
+    else if(err.message==='unsupported')warn='이 브라우저는 내장 번역을 지원하지 않습니다. Chrome 138 이상(데스크톱)에서 열어주세요. 아래 외부 번역기를 쓸 수도 있어요.';
+    else if(err.message==='timeout')warn='번역 엔진이 응답하지 않습니다(모델 준비 중이거나 이 환경에서 미지원). <button id="trRetry">다시 시도</button> · 아래 외부 번역기를 쓸 수도 있어요.';
+    else warn='번역을 사용할 수 없습니다: '+esc(err.message);
+    if(err.message!=='need-download')warn+=`<div style="margin-top:8px"><b>가장 확실한 방법:</b> Anthropic API 키로 번역 (원문이 Anthropic 서버로 전송됩니다)<br><input type="password" id="akIn" placeholder="sk-ant-…" size="26"> <button id="akSet">키 저장하고 번역</button></div>`;
+    draw('','',warn);
+    const aks=$('#akSet');if(aks)aks.onclick=()=>{const v=$('#akIn').value.trim();if(!v)return;try{localStorage.setItem('ak',v);}catch(e){}translateHit(h);};
+    const dl=$('#trDl');if(dl)dl.onclick=()=>translateHit(h,true);
+    const rt=$('#trRetry');if(rt)rt.onclick=()=>{delete trObj[lang];translateHit(h,true);};
+  }
+}
+$('#optTr').onchange=()=>{const h=S.hits[S.hi];if(h)translateHit(h);else $('#trans').classList.remove('show');};
+
+/* ---------- 내보내기 ---------- */
+$('#btnExport').onclick=()=>{
+  const aoa=[['엑셀 행','키','항목','값','판정','확인한 파일','확인한 위치','확인한 원문','메모','AI 제시 파일','AI 제시 위치','AI 근거문구','AI 근거문구 원문 존재']];
+  S.items.forEach(it=>{const r=S.res[it.id]||{},c=it.claim||{};
+    aoa.push([it.rowNo,it.keys.join(' / '),it.header,it.cell.disp,{ok:'일치',ng:'불일치',hold:'보류'}[r.st]||'미검토',r.file||'',r.loc||'',r.quote||'',r.memo||'',
+      c.file||'',c.loc||'',c.quote||'',it.claim?({exact:'그대로 있음',partial:'일부만 일치',none:'찾지 못함'}[it.qstate]||''):'']);});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'검토결과');
+  XLSX.writeFile(wb,'검토결과_'+(S.checkName||'').replace(/\.[^.]+$/,'')+'.xlsx');
+};
+
+/* ---------- AI 요청문 만들기 ---------- */
+$('#rqMake').onclick=()=>{
+  const f=$('#rqFiles').value.trim(),r=$('#rqRef').value.trim(),t=$('#rqTask').value.trim(),o=$('#rqOut').value.trim();
+  if(!f||!t){$('#rqMsg').textContent='검토할 경로와 지시는 꼭 적어주세요.';return;}
+  const txt=`아래 자료를 검토해서 결과를 엑셀(.xlsx)로 저장해 주세요.
+
+[검토 대상 파일/폴더]
+${f}
+${r?`\n[레퍼런스(기준) 자료]\n${r}\n`:''}
+[검토 지시]
+${t}
+
+[결과 엑셀 형식 — 반드시 지켜주세요]
+- 시트 1개, 첫 행은 제목 행. 열 순서와 제목은 정확히 아래대로:
+  구분1(예: 코드) | 구분2(예: 매장) | 항목 | 값 | 근거파일 | 근거위치 | 근거문구
+- 한 행 = 항목 하나(값 하나). 같은 매장이라도 항목마다 행을 나눕니다.
+- 근거파일: 값을 찾은 파일명(확장자 포함).
+- 근거위치: PDF·PPT는 페이지/슬라이드 번호, 엑셀은 시트명과 셀, Word는 조항 번호 등.
+- 근거문구: 값이 들어 있는 원문 문장을 **원문 그대로 복사**하세요. 번역·요약·수정·줄임 금지. 외국어 원문은 원어 그대로 적습니다. 값이 포함된 한 문장(15~200자)이 적당합니다.
+- 값을 찾지 못하면 값 칸에 '확인불가'라고 쓰고 근거 칸은 비웁니다. 추측해서 채우지 마세요.
+- 날짜는 YYYY-MM-DD, 기간은 숫자만 적고 단위는 항목명에 넣어주세요.
+${o?`\n[저장 위치]\n${o}\n`:'\n저장 위치는 검토 대상과 같은 폴더에 두고, 파일명은 "검토결과.xlsx"로 해주세요.\n'}
+저장 후에는 총 몇 항목을 찾았고 몇 개가 '확인불가'인지만 간단히 알려주세요.`;
+  const ta=$('#rqOutTxt');ta.value=txt;ta.style.display='';$('#rqCopy').style.display='';$('#rqMsg').textContent='이 요청문을 Claude에게 붙여넣으세요. 결과 엑셀이 나오면 위 ①에 올립니다.';
+};
+$('#rqCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#rqOutTxt').value);$('#rqMsg').textContent='복사했어요.';}catch(e){$('#rqOutTxt').select();$('#rqMsg').textContent='선택했어요. Ctrl+C로 복사하세요.';}};
+$('#rqTpl').onclick=()=>{
+  const aoa=[['코드','매장','항목','값','근거파일','근거위치','근거문구'],
+    ['DE-01','Hamburg','리스개시일','2026-04-15','Hamburg_Mietvertrag.pdf','p.1','Der Mietvertrag beginnt am 15. April 2026'],
+    ['DE-01','Hamburg','복구의무','Y','Hamburg_Mietvertrag.pdf','p.7 §12','Der Mieter ist zum Rückbau verpflichtet']];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'검토결과');XLSX.writeFile(wb,'검토결과_양식.xlsx');
+};
+
+/* ---------- 단축키 ---------- */
+document.addEventListener('keydown',e=>{
+  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||$('#app').style.display==='none'||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowRight'||e.key==='n'){goItem(S.cur+1);e.preventDefault();}
+  else if(e.key==='ArrowLeft'||e.key==='p'){goItem(S.cur-1);e.preventDefault();}
+  else if(e.key==='ArrowDown'&&S.hi<S.hits.length-1){S.hi++;markHitSel();showHit();e.preventDefault();}
+  else if(e.key==='ArrowUp'&&S.hi>0){S.hi--;markHitSel();showHit();e.preventDefault();}
+  else if(e.key==='1')mark('ok');else if(e.key==='2')mark('ng');else if(e.key==='3')mark('hold');
+});
+</script>
+</body>
+</html>
