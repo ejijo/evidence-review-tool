@@ -50,10 +50,12 @@ mark.cur{background:var(--cur)}
 #vbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card)}
 #vbar .fn{font-weight:600;flex:1;word-break:break-all}
 #viewer{flex:1;overflow:auto;padding:16px;background:var(--bg);min-height:0}
-#trans{border-top:1px solid var(--line);background:var(--card);max-height:38%;overflow:auto;padding:10px 14px;display:none}
+#vwrap{flex:1;display:flex;min-height:0}
+#trans{width:40%;min-width:280px;max-width:560px;border-left:1px solid var(--line);background:var(--card);overflow:auto;padding:10px 14px;display:none}
 #trans.show{display:block}
-#trans .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#trans .box{background:var(--tr);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+.tc{border:2px solid transparent;border-radius:8px;padding:6px 8px;margin:4px 0;white-space:pre-wrap;word-break:break-word}
+.tc.cur{background:var(--tr);border-color:var(--cur)}
+.tc .k.pend{color:var(--mut)}
 .pg{position:relative;margin:0 auto;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff}
 .pg canvas,.pg img{display:block;width:100%;height:100%}
 .pg .hl{position:absolute;background:rgba(255,225,0,.45);mix-blend-mode:multiply;border-radius:2px}
@@ -77,7 +79,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
 <header>
   <h1>근거 검토 도구</h1>
   <span class="muted small">체크리스트 값이 원문 어디에 있는지 한 항목씩 눈으로 확인</span>
-  <span class="sp"></span>
+  <span class="sp"></span><span id="ocrStat" class="small muted"></span>
   <button id="btnExport" style="display:none">결과 엑셀로 저장</button>
   <button id="btnBack" style="display:none">설정으로</button>
 </header>
@@ -104,7 +106,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
     </div>
     <div class="muted small" style="margin-top:6px">PDF · Word(docx) · PowerPoint(pptx) · Excel/CSV · 텍스트 · 이미지(OCR). 폴더는 하위 폴더까지 모두 읽습니다.</div>
     <div class="row" style="margin-top:8px">
-      <label><input type="checkbox" id="optOcr" checked> 스캔본·이미지는 OCR로 글자 인식 (느림, 처음 한 번 인터넷 필요)</label>
+      <label><input type="checkbox" id="optOcr" checked> 스캔본·이미지는 검토를 시작한 뒤 뒤에서 자동 OCR (글자 있는 파일부터 먼저 읽습니다. 처음 한 번 인터넷 필요)</label>
     </div>
   </div>
   <details class="card">
@@ -136,8 +138,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
       <button id="pPrev">◀</button><select id="pSel"></select><button id="pNext">▶</button>
       <label class="small"><input type="checkbox" id="optTr" checked> 한국어 번역</label>
     </div>
-    <div id="viewer"><div class="muted">왼쪽에서 항목을 선택하면 원문 위치가 여기에 표시됩니다.</div></div>
-    <div id="trans"></div>
+    <div id="vwrap"><div id="viewer"><div class="muted">왼쪽에서 항목을 선택하면 원문 위치가 여기에 표시됩니다.</div></div><div id="trans"></div></div>
   </section>
 </div>
 
@@ -279,11 +280,14 @@ async function ocrCanvas(cv){
   const r=await Tesseract.recognize(cv,'kor+eng+deu');
   return r.data.words.filter(w=>w.text.trim()).map(w=>({s:w.text,l:w.bbox.x0/cv.width,t:w.bbox.y0/cv.height,w:(w.bbox.x1-w.bbox.x0)/cv.width,h:(w.bbox.y1-w.bbox.y0)/cv.height}));
 }
+let curLoad='';
+const setProg=m=>{$('#loadInfo').textContent=curLoad+(m?' — '+m:'');};
 async function loadPdf(d,ocr){
   const buf=await d.file.arrayBuffer();
   const pdf=await pdfjsLib.getDocument({data:buf,cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',cMapPacked:true}).promise;
   d.pdf=pdf;
   for(let i=1;i<=pdf.numPages;i++){
+    if(i%3===1){setProg(`${i}/${pdf.numPages}쪽`);await sleep(0);}
     const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
     const segs=[];
     for(const it of tc.items){
@@ -294,13 +298,7 @@ async function loadPdf(d,ocr){
     let p={label:'p.'+i,kind:'pos',segs,pdfNum:i,ratio:vp.height/vp.width};
     if(!segs.some(s=>s.s.trim())){
       d.note='글자 없는 페이지 있음(스캔본)';
-      if(ocr){
-        try{
-          const v2=pg.getViewport({scale:2}),cv=document.createElement('canvas');cv.width=v2.width;cv.height=v2.height;
-          await pg.render({canvasContext:cv.getContext('2d'),viewport:v2}).promise;
-          p.segs=await ocrCanvas(cv);p.ocr=true;
-        }catch(err){d.note='OCR 실패: '+err.message;}
-      }
+      if(ocr)p.needOcr=true;
     }
     d.pages.push(finalize(p));
   }
@@ -358,10 +356,7 @@ async function loadImage(d,ocr){
   const url=URL.createObjectURL(d.file);
   const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
   const p={label:'이미지',kind:'pos',img:url,segs:[],ratio:img.naturalHeight/img.naturalWidth};
-  if(ocr){
-    try{const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);p.segs=await ocrCanvas(cv);p.ocr=true;}
-    catch(err){d.note='OCR 실패: '+err.message;}
-  }else d.note='OCR 꺼짐 — 눈으로만 확인 가능';
+  if(ocr)p.needOcr=true;else d.note='OCR 꺼짐 — 눈으로만 확인 가능';
   d.pages.push(finalize(p));
 }
 async function loadDoc(f,ocr){
@@ -434,13 +429,13 @@ function checkReady(){$('#btnStart').disabled=!(S.rows.length&&S.files.length);}
 $('#btnStart').onclick=async()=>{
   $('#btnStart').disabled=true;S.docs=[];const ocr=$('#optOcr').checked;
   for(let i=0;i<S.files.length;i++){
-    $('#loadInfo').textContent=`원문 읽는 중 ${i+1}/${S.files.length} — ${S.files[i].name}`;
+    curLoad=`원문 읽는 중 파일 ${i+1}/${S.files.length} (${S.files[i].name})`;setProg('');
     await sleep(0);
     const d=await loadDoc(S.files[i],ocr);d.i=i;S.docs.push(d);
   }
   const skipped=S.docs.filter(d=>d.note&&!d.pages.length).length;
   $('#loadInfo').textContent=`완료: ${S.docs.length-skipped}개 읽음${skipped?`, ${skipped}개 건너뜀`:''}`;
-  buildItems();startReview();
+  buildItems();startReview();runOcr();
 };
 function buildItems(){
   S.items=[];
@@ -473,7 +468,7 @@ function startReview(){
   $('#btnExport').style.display='';$('#btnBack').style.display='';
   S.cur=0;S.res={};goItem(0);
 }
-$('#btnBack').onclick=()=>{$('#setup').style.display='';$('#app').style.display='none';$('#btnExport').style.display='none';$('#btnBack').style.display='none';};
+$('#btnBack').onclick=()=>{S.ocrRun=(S.ocrRun||0)+1;$('#ocrStat').textContent='';$('#setup').style.display='';$('#app').style.display='none';$('#btnExport').style.display='none';$('#btnBack').style.display='none';};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));S.tab=b.dataset.tab;renderSide();
 });
@@ -552,7 +547,7 @@ function claimBlock(it){
   if(!c.quote)st='<div class="warn">AI가 근거문구를 적지 않았습니다. 아래 값 검색 결과로 직접 확인하세요.</div>';
   else if(it.qstate==='exact')st=`<div class="badge ok" style="margin:4px 0">✔ 근거문구가 원문에 그대로 있음</div>${it.qother?'<div class="warn">단, AI가 적은 파일이 아닌 다른 파일에서 발견됐습니다.</div>':''}<div class="small muted">문구 존재만 확인한 것이므로, 이 문구가 위 값을 실제로 뒷받침하는지는 직접 판단하세요.</div>`;
   else if(it.qstate==='partial')st='<div class="badge hold" style="margin:4px 0">△ 근거문구가 일부만 일치</div><div class="small muted">AI가 문구를 바꿔 적었을 수 있어요. 원문을 직접 읽어 확인하세요.</div>';
-  else st='<div class="warn" style="background:#fde2de;color:#7a1a10"><b>✖ AI가 제시한 근거문구를 원문에서 찾지 못했습니다.</b> 잘못 인용했거나 없는 내용일 수 있어요. 불일치로 볼지 직접 확인하세요.</div>';
+  else st=(S.docs.some(d=>d.pages.some(p=>p.needOcr))?'<div class="warn">아직 OCR이 진행 중인 스캔본이 있어요. 끝난 뒤 자동으로 다시 찾습니다(상단 진행 표시 참고).</div>':'')+'<div class="warn" style="background:#fde2de;color:#7a1a10"><b>✖ AI가 제시한 근거문구를 원문에서 찾지 못했습니다.</b> 잘못 인용했거나 없는 내용일 수 있어요. 불일치로 볼지 직접 확인하세요.</div>';
   return `<div class="card" style="padding:8px 10px;margin:8px 0"><div class="small muted">AI가 제시한 출처</div>
     <div class="small"><b>${esc(c.file||'(파일 미기재)')}</b> · ${esc(c.loc||'(위치 미기재)')}</div>
     ${c.quote?`<div class="small" style="margin-top:4px;padding:4px 6px;background:var(--accbg);border-radius:6px">“${esc(c.quote)}”</div>`:''}${st}</div>`;
@@ -687,9 +682,10 @@ async function renderPage(d,pi,focus){
     if(focus){const c=hv.querySelector('mark.cur')||hv.querySelector('mark');if(c)c.scrollIntoView({block:'center'});else hv.scrollTop=0;}
   }
 }
-$('#pSel').onchange=e=>{if(S.view)renderPage(S.view.d,+e.target.value,true);};
-$('#pPrev').onclick=()=>{if(S.view&&S.view.pi>0)renderPage(S.view.d,S.view.pi-1,true);};
-$('#pNext').onclick=()=>{if(S.view&&S.view.pi<S.view.d.pages.length-1)renderPage(S.view.d,S.view.pi+1,true);};
+async function gotoPage(pi){if(!S.view)return;const d=S.view.d;await renderPage(d,pi,true);translateHit({d,pi,a:-1,b:-1});}
+$('#pSel').onchange=e=>gotoPage(+e.target.value);
+$('#pPrev').onclick=()=>{if(S.view&&S.view.pi>0)gotoPage(S.view.pi-1);};
+$('#pNext').onclick=()=>{if(S.view&&S.view.pi<S.view.d.pages.length-1)gotoPage(S.view.pi+1);};
 
 /* ---------- 한국어 번역 (Chrome 내장 온디바이스 번역) ---------- */
 const trCache={},trObj={};
@@ -719,15 +715,27 @@ async function getTranslator(src,create,onStage){
   if(trObj[src])return trObj[src];
   if(!('Translator' in self))throw new Error('unsupported');
   const tmo=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+  const av=(s,t)=>tmo(Translator.availability({sourceLanguage:s,targetLanguage:t}),8000);
+  const mk=(s,t,av0)=>{
+    if(av0!=='available'&&!create)throw new Error('need-download');
+    onStage&&onStage(av0==='available'?'번역 엔진 준비 중…':`번역 모델 다운로드 중… (${s}→${t})`);
+    return tmo(Translator.create({sourceLanguage:s,targetLanguage:t,
+      monitor(m){m.addEventListener('downloadprogress',e=>onStage&&onStage(`번역 모델 다운로드 중… (${s}→${t}) ${Math.round(e.loaded*100)}%`));}}),
+      create?900000:30000);
+  };
   onStage&&onStage('번역 엔진 확인 중…');
-  const av=await tmo(Translator.availability({sourceLanguage:src,targetLanguage:'ko'}),8000);
-  if(av==='unavailable')throw new Error('unavailable');
-  if(av!=='available'&&!create)throw new Error('need-download');
-  onStage&&onStage(av==='available'?'번역 엔진 준비 중…':'번역 모델 다운로드 중… 0%');
-  trObj[src]=await tmo(Translator.create({sourceLanguage:src,targetLanguage:'ko',
-    monitor(m){m.addEventListener('downloadprogress',e=>onStage&&onStage('번역 모델 다운로드 중… '+Math.round(e.loaded*100)+'%'));}}),
-    create?900000:30000);
-  return trObj[src];
+  const dAv=await av(src,'ko');
+  let tr=null;
+  if(dAv==='available')tr=await mk(src,'ko',dAv);
+  let pa='unavailable',pb='unavailable';
+  if(!tr&&src!=='en'){
+    [pa,pb]=await Promise.all([av(src,'en'),av('en','ko')]);
+    if(pa==='available'&&pb==='available'){const a=await mk(src,'en',pa),b=await mk('en','ko',pb);tr={translate:async x=>b.translate(await a.translate(x))};}
+  }
+  if(!tr&&dAv!=='unavailable')tr=await mk(src,'ko',dAv);
+  if(!tr&&src!=='en'&&pa!=='unavailable'&&pb!=='unavailable'){const a=await mk(src,'en',pa),b=await mk('en','ko',pb);tr={translate:async x=>b.translate(await a.translate(x))};}
+  if(!tr)throw new Error('unavailable');
+  trObj[src]=tr;return tr;
 }
 function ctxText(h){
   const p=h.d.pages[h.pi];const k0=Math.max(0,segOf(p,h.a)-2),k1=Math.min(p.segs.length-1,segOf(p,Math.max(h.a,h.b-1))+2);
@@ -751,61 +759,104 @@ function splitSentences(t){
   const out=[];for(const p of parts){if(p.length<=220)out.push(p);else for(let i=0;i<p.length;i+=200)out.push(p.slice(i,i+200));}
   return out;
 }
+const SKIPTXT=/^[\d\s.,:;\-–—\/()%€$£*_]+$/;
+function lineLen(p,k0,k1){let n=0;for(let k=k0;k<=k1;k++)n+=p.segs[k].s.length;return n;}
+function pageChunks(p){
+  if(p.chunks)return p.chunks;
+  const mk=(k0,k1)=>({k0,k1,a:p.segStart[k0],b:p.segStart[k1]+p.segs[k1].s.length,
+    text:p.segs.slice(k0,k1+1).map(s=>s.s).join(p.kind==='pos'?' ':'\n').replace(/\s+/g,' ').trim()});
+  if(p.kind==='pos'){
+    const lines=[];let cur=null;
+    p.segs.forEach((s,k)=>{
+      if(!s.s.trim())return;
+      if(cur&&Math.abs(s.t-cur.t)<Math.max(s.h,cur.h)*0.7)cur.k1=k;
+      else{cur={k0:k,k1:k,t:s.t,h:s.h};lines.push(cur);}
+    });
+    const out=[];let c=null;
+    for(const ln of lines){
+      const gap=c?ln.t-c.bt:0;
+      if(c&&c.len<380&&gap>-ln.h*0.5&&gap<ln.h*1.3){c.k1=ln.k1;c.bt=ln.t+ln.h;c.len+=lineLen(p,ln.k0,ln.k1);}
+      else{c={k0:ln.k0,k1:ln.k1,bt:ln.t+ln.h,len:lineLen(p,ln.k0,ln.k1)};out.push(c);}
+    }
+    p.chunks=out.map(c=>mk(c.k0,c.k1));
+  }else p.chunks=p.segs.map((_,k)=>mk(k,k));
+  return p.chunks;
+}
+function sentenceSpans(t){
+  const spans=[];let s=0;const re=/[.!?;](?=\s+\p{Lu}|\s*$)/gu;let m;
+  while((m=re.exec(t))){
+    const before=t.slice(Math.max(0,m.index-12),m.index);
+    const num=before.match(/(\d+)$/);if(num&&num[1].length<=2)continue; // "15. April", "1. Mietbeginn"
+    if(/\b(Nr|Art|Abs|bzw|ca|z\.B|No|Inc|Ltd|Mr|Mrs|Dr|vs|etc|Sec)$/i.test(before))continue;
+    const e=m.index+1;spans.push([s,e]);s=e;
+  }
+  if(s<t.length)spans.push([s,t.length]);
+  return spans.map(([a,b])=>{while(a<b&&/\s/.test(t[a]))a++;return[a,b];}).filter(([a,b])=>b>a);
+}
+// 근거 위치가 속한 문장(들)만 뽑는다
+function hitSentence(p,h){
+  const all=pageChunks(p);let ci=-1;
+  all.forEach((c,i)=>{if(h.a>=c.a&&h.a<c.b)ci=i;});
+  if(ci<0){let bd=1e9;all.forEach((c,i)=>{const dd=Math.abs(c.a-h.a);if(dd<bd){bd=dd;ci=i;}});}
+  if(ci<0)return null;
+  const text=all[ci].text;
+  const hitText=p.text.slice(h.a,h.b).replace(/\s+/g,' ').trim();
+  const idx=hitText?text.indexOf(hitText):-1;
+  const spans=sentenceSpans(text);
+  let sel=spans;
+  if(idx>=0){sel=spans.filter(([a,b])=>a<idx+hitText.length&&b>idx);if(!sel.length)sel=spans;}
+  else if(spans.length>3)sel=spans.slice(0,3);
+  const s0=sel[0][0],s1=sel[sel.length-1][1];
+  let sent=text.slice(s0,s1);
+  if(sent.length>800)sent=sent.slice(0,800)+'…';
+  return{sent,mark:idx>=0?[idx-s0,idx-s0+hitText.length]:null};
+}
+let trTok=0;
 async function translateHit(h,create){
   const box=$('#trans');
   if(!$('#optTr').checked){box.classList.remove('show');return;}
-  const src=ctxText(h);box.classList.add('show');
-  const lang=await detectLang(src);
-  if(S.hits[S.hi]!==h)return;
+  box.classList.add('show');
+  const tok=++trTok;
+  const head='<div class="small muted" style="margin-bottom:6px">근거 문장만 번역합니다(기계번역·참고용). <b>원문이 기준</b>이에요. <b id="trStat"></b></div>';
+  const setStat=m=>{const s=$('#trStat');if(s)s.textContent=m||'';};
+  if(!h||h.a<0){box.innerHTML=head+'<div class="small muted">왼쪽에서 근거 후보를 고르면, 원문에서 하이라이트된 그 문장만 번역해 보여줍니다.</div>';return;}
+  const p=h.d.pages[h.pi];
+  const hs=hitSentence(p,h);
+  if(!hs||!hs.sent.trim()){box.innerHTML=head+'<div class="small muted">번역할 문장을 찾지 못했습니다.</div>';return;}
+  const lang=await detectLang(hs.sent);if(tok!==trTok)return;
   const langName={ko:'한국어',en:'영어',de:'독일어',fr:'프랑스어',es:'스페인어',ja:'일본어',zh:'중국어'}[lang]||lang;
-  const head=`<div class="small muted" style="margin-bottom:6px">근거 주변 문맥 · 감지된 언어: <b>${esc(langName)}</b> · 번역은 참고용이며 <b>원문이 기준</b>입니다</div>`;
-  if(lang==='ko'){box.innerHTML=head+'<div class="small">원문이 이미 한국어입니다.</div>';return;}
-  const ext=`<div class="small" style="margin-top:6px">다른 번역기로 보기(<b>원문이 해당 사이트로 전송됩니다</b>): <a href="https://translate.google.com/?sl=auto&tl=ko&op=translate&text=${encodeURIComponent(src)}" target="_blank" rel="noopener">Google 번역</a> · <a href="https://www.deepl.com/translator#auto/ko/${encodeURIComponent(src)}" target="_blank" rel="noopener">DeepL</a> · <button id="trCopy">원문 복사</button></div>`;
-  const draw=(trText,status,warn)=>{
-    box.innerHTML=head+`<div class="cols"><div><div class="small muted">원문</div><div class="box">${esc(src)}</div></div>
-      <div><div class="small muted">한국어 (기계번역)${status?` — <b>${esc(status)}</b>`:''}</div>
-      ${warn?`<div class="warn">${warn}</div>`:''}<div class="box">${esc(trText||'')}</div></div></div>`+ext;
-    const cp=$('#trCopy');if(cp)cp.onclick=()=>navigator.clipboard.writeText(src);
-  };
-  const key=lang+'|'+src;
-  if(trCache[key]){draw(trCache[key]);return;}
+  let orig=esc(hs.sent);
+  if(hs.mark){const [m0,m1]=hs.mark;if(m0>=0&&m1<=hs.sent.length)orig=esc(hs.sent.slice(0,m0))+'<mark class="cur">'+esc(hs.sent.slice(m0,m1))+'</mark>'+esc(hs.sent.slice(m1));}
+  const frame=ko=>head+`<div class="small muted">원문 문장 · 감지된 언어: ${esc(langName)}</div><div class="tc cur">${orig}</div>`+
+    (lang==='ko'?'<div class="small">이미 한국어입니다.</div>':`<div class="small muted" style="margin-top:8px">한국어</div><div id="trWarn"></div><div class="tc"><div class="k ${ko?'':'pend'}">${ko?esc(ko):'…'}</div></div>`);
+  const key=lang+'|'+hs.sent;
+  if(lang==='ko'){box.innerHTML=frame('');return;}
+  if(trCache[key]){box.innerHTML=frame(trCache[key]);return;}
+  box.innerHTML=frame('');
   let ak='';try{ak=localStorage.getItem('ak')||'';}catch(e){}
-  if(ak){
-    try{
-      draw('','Claude로 번역 중…');
-      const out=await apiTranslate(src,langName,ak);trCache[key]=out;
-      if(S.hits[S.hi]===h)draw(out,'Claude API');
-    }catch(err){
-      if(S.hits[S.hi]!==h)return;
-      draw('','',esc(err.message)+' <button id="akClear">API 키 삭제</button>');
-      const c=$('#akClear');if(c)c.onclick=()=>{try{localStorage.removeItem('ak');}catch(e){}translateHit(h);};
-    }
-    return;
-  }
-  draw('','번역 준비 중…');
   try{
-    const tr=await getTranslator(lang,create,st=>{if(S.hits[S.hi]===h)draw('',st);});
-    const sents=splitSentences(src),done=[];
-    for(let i=0;i<sents.length;i++){
-      if(S.hits[S.hi]!==h)return;
-      draw(done.join('\n'),`번역 중 ${i+1}/${sents.length}`);
-      const r=await Promise.race([tr.translate(sents[i]),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),25000))]);
-      done.push(r);
-    }
-    trCache[key]=done.join('\n');
-    if(S.hits[S.hi]===h)draw(trCache[key]);
+    let fn;
+    if(ak)fn=t=>apiTranslate(t,langName,ak);
+    else{const tr=await getTranslator(lang,create,m=>{if(tok===trTok)setStat(m);});fn=t=>tr.translate(t);}
+    setStat('번역 중…');
+    const out=await Promise.race([fn(hs.sent),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),25000))]);
+    trCache[key]=out;
+    if(tok===trTok){box.innerHTML=frame(out);}
   }catch(err){
-    if(S.hits[S.hi]!==h)return;
+    if(tok!==trTok)return;
+    setStat('');
     let warn;
-    if(err.message==='need-download')warn=`${esc(langName)}→한국어 번역 모델을 처음 한 번 내려받아야 합니다. <button id="trDl">번역 모델 다운로드</button>`;
-    else if(err.message==='unsupported')warn='이 브라우저는 내장 번역을 지원하지 않습니다. Chrome 138 이상(데스크톱)에서 열어주세요. 아래 외부 번역기를 쓸 수도 있어요.';
-    else if(err.message==='timeout')warn='번역 엔진이 응답하지 않습니다(모델 준비 중이거나 이 환경에서 미지원). <button id="trRetry">다시 시도</button> · 아래 외부 번역기를 쓸 수도 있어요.';
-    else warn='번역을 사용할 수 없습니다: '+esc(err.message);
-    if(err.message!=='need-download')warn+=`<div style="margin-top:8px"><b>가장 확실한 방법:</b> Anthropic API 키로 번역 (원문이 Anthropic 서버로 전송됩니다)<br><input type="password" id="akIn" placeholder="sk-ant-…" size="26"> <button id="akSet">키 저장하고 번역</button></div>`;
-    draw('','',warn);
-    const aks=$('#akSet');if(aks)aks.onclick=()=>{const v=$('#akIn').value.trim();if(!v)return;try{localStorage.setItem('ak',v);}catch(e){}translateHit(h);};
-    const dl=$('#trDl');if(dl)dl.onclick=()=>translateHit(h,true);
-    const rt=$('#trRetry');if(rt)rt.onclick=()=>{delete trObj[lang];translateHit(h,true);};
+    if(err.message==='need-download')warn=`${esc(langName)} 번역 모델을 처음 한 번 내려받아야 합니다. <button id="trDl">번역 모델 다운로드</button>`;
+    else if(err.message==='unsupported')warn='이 브라우저는 내장 번역을 지원하지 않습니다. Chrome 138 이상(데스크톱)에서 열어주세요.';
+    else if(err.message==='timeout')warn='번역 엔진이 응답하지 않습니다. <button id="trRetry">다시 시도</button>';
+    else warn='번역을 사용할 수 없습니다: '+esc(err.message)+(ak?' <button id="akClear">API 키 삭제</button>':'');
+    const w=$('#trWarn');
+    if(w){
+      w.innerHTML=`<div class="warn">${warn}</div>`;
+      const dl=$('#trDl');if(dl)dl.onclick=()=>translateHit(h,true);
+      const rt=$('#trRetry');if(rt)rt.onclick=()=>{delete trObj[lang];translateHit(h,true);};
+      const ac=$('#akClear');if(ac)ac.onclick=()=>{try{localStorage.removeItem('ak');}catch(e){}translateHit(h);};
+    }
   }
 }
 $('#optTr').onchange=()=>{const h=S.hits[S.hi];if(h)translateHit(h);else $('#trans').classList.remove('show');};
@@ -820,6 +871,39 @@ $('#btnExport').onclick=()=>{
   XLSX.writeFile(wb,'검토결과_'+(S.checkName||'').replace(/\.[^.]+$/,'')+'.xlsx');
 };
 
+/* ---------- 백그라운드 OCR (검토를 시작한 뒤 뒤에서 진행) ---------- */
+async function runOcr(){
+  const q=[];S.docs.forEach(d=>d.pages.forEach((p,pi)=>{if(p.needOcr)q.push({d,p,pi});}));
+  const st=$('#ocrStat');if(!q.length){st.textContent='';return;}
+  const run=S.ocrRun=(S.ocrRun||0)+1;
+  for(let k=0;k<q.length;k++){
+    if(run!==S.ocrRun)return;
+    const {d,p}=q[k];
+    st.textContent=`스캔본 OCR 진행 중 ${k+1}/${q.length}쪽 (${d.name})`;
+    try{
+      let cv;
+      if(p.img){
+        const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=p.img;});
+        cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);
+      }else{
+        const pg=await d.pdf.getPage(p.pdfNum),v2=pg.getViewport({scale:2});
+        cv=document.createElement('canvas');cv.width=v2.width;cv.height=v2.height;
+        await pg.render({canvasContext:cv.getContext('2d'),viewport:v2}).promise;
+      }
+      p.segs=await ocrCanvas(cv);p.ocr=true;finalize(p);d.hasKey={};
+    }catch(err){
+      d.note='OCR 실패: '+err.message;st.textContent='OCR 실패: '+err.message;
+      q.forEach(x=>x.p.needOcr=false);return;
+    }
+    p.needOcr=false;refreshAfterOcr();
+  }
+  st.textContent='스캔본 OCR 완료';
+}
+function refreshAfterOcr(){
+  const it=S.items[S.cur];if(!it||S.tab!=='review'||!$('#app')||$('#app').style.display==='none')return;
+  const nh=computeHits(it);
+  if(nh.length!==S.hits.length||(it.claim&&nh[0]&&S.hits[0]&&nh[0].kind!==S.hits[0].kind)){S.hits=nh;S.hi=0;renderSide();showHit();}
+}
 /* ---------- AI 요청문 만들기 ---------- */
 $('#rqMake').onclick=()=>{
   const f=$('#rqFiles').value.trim(),r=$('#rqRef').value.trim(),t=$('#rqTask').value.trim(),o=$('#rqOut').value.trim();
